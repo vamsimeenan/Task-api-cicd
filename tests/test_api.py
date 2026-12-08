@@ -92,3 +92,35 @@ def test_full_lifecycle(client):
     assert client.get(f"/tasks/{tid}").get_json()["done"] is True
     client.delete(f"/tasks/{tid}")
     assert client.get("/tasks").get_json() == []
+
+
+def test_analytics_endpoint(client):
+    make_task(client, title="a", priority="high")
+    tid = make_task(client, title="b", priority="low").get_json()["id"]
+    client.put(f"/tasks/{tid}", json={"done": True})
+    body = client.get("/analytics").get_json()
+    assert body["total"] == 2
+    assert body["completed"] == 1
+    assert body["completion_rate"] == 50.0
+
+
+def test_dashboard_page(client):
+    res = client.get("/")
+    assert res.status_code == 200
+    assert b"Real-Time Task Dashboard" in res.data
+
+
+def test_events_endpoint_is_event_stream(client):
+    res = client.get("/events")
+    assert res.status_code == 200
+    assert res.mimetype == "text/event-stream"
+    res.close()
+
+
+def test_mutations_publish_events(app, client):
+    q = app.extensions["event_bus"].subscribe()
+    tid = make_task(client).get_json()["id"]
+    client.put(f"/tasks/{tid}", json={"done": True})
+    client.delete(f"/tasks/{tid}")
+    types = [q.get_nowait()["type"] for _ in range(3)]
+    assert types == ["task_created", "task_updated", "task_deleted"]

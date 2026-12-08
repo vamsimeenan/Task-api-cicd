@@ -1,103 +1,100 @@
-# Task API
+# Real-Time Task Management with Analytics — Automated Testing & CI/CD
 
-[![CI/CD Pipeline](https://github.com/vamsimeenan/Task-api-cicd/actions/workflows/ci.yml/badge.svg)](https://github.com/vamsimeenan/Task-api-cicd/actions/workflows/ci.yml)
+![CI](https://github.com/vamsimeenan/Task-api-cicd/actions/workflows/ci.yml/badge.svg)
+![Python](https://img.shields.io/badge/python-3.10%20|%203.11%20|%203.12-blue)
 ![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)
-![Docker](https://img.shields.io/badge/docker-ready-2496ED)
-
-A Flask REST API for managing tasks, with input validation, automated tests (pytest, 100% coverage), and a GitHub Actions CI/CD pipeline that lints, tests, and builds a Docker image on every push.
 
 ## Features
 
-- RESTful CRUD endpoints for tasks
-- Input validation with clear JSON error responses
-- Storage layer kept separate from routes, so it is easy to swap for a database
-- 100% test coverage
-- Linting with flake8
-- Dockerized, with a built-in health check
-- Automated pipeline: lint, test, build, publish
+- **Real-time sync:** create, update, or delete a task in one tab and every other open tab updates instantly (Server-Sent Events, with an in-process pub/sub event bus).
+- **Analytics:** totals, completion rate, per-priority progress, and average time-to-complete at `/analytics`.
+- **Live dashboard:** open `/` for stat cards, progress bars, and a task list that updates without refreshing.
+- **REST API:** full CRUD with validation and filtering.
+- **Quality pipeline:** lint, security scan, 3-version test matrix, 90% coverage gate, Docker image publishing.
 
-## Tech Stack
+A real-time task-management system built with **Flask**: a REST API, live updates pushed to every open browser via **Server-Sent Events**, and an **analytics** endpoint and dashboard, backed by an automated quality pipeline:
+linting, security scanning, a multi-version test matrix, enforced code coverage, and
+containerised delivery to GitHub Container Registry on every merge to `main`.
 
-Python, Flask, pytest, pytest-cov, flake8, Docker, GitHub Actions
-
-## Project Structure
+## Pipeline overview
 
 ```
-task-api-cicd/
-├── app/
-│   ├── __init__.py      # App factory
-│   ├── routes.py        # API endpoints
-│   ├── store.py         # Task storage layer
-│   └── validators.py    # Input validation
-├── tests/               # pytest suite
-├── .github/workflows/ci.yml   # CI/CD pipeline
+ push / PR ──► Lint & Security ──► Test Matrix (3.10 / 3.11 / 3.12) ──► Docker Build & Push (main only)
+               flake8, black,       pytest + coverage gate (≥ 90%)       ghcr.io/<repo>:latest + :<sha>
+               bandit
+```
+
+| Stage | Tooling | Purpose |
+|-------|---------|---------|
+| Lint | flake8, black | Enforce style and catch code smells |
+| Security | bandit | Static analysis for common vulnerabilities |
+| Test | pytest, pytest-cov | Unit + integration tests, build fails below 90% coverage |
+| Matrix | GitHub Actions | Verifies compatibility on Python 3.10–3.12 |
+| Package | Docker, Buildx | Non-root image with healthcheck, layer caching |
+| Deliver | GHCR | Image tagged with `latest` and commit SHA |
+
+## API endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/` | Live dashboard (HTML) |
+| GET | `/events` | Server-Sent Events stream (`task_created`, `task_updated`, `task_deleted`) |
+| GET | `/analytics` | Totals, completion rate, per-priority stats, avg completion time |
+| GET | `/health` | Liveness check |
+| GET | `/tasks?done=&priority=` | List tasks (optional filters) |
+| POST | `/tasks` | Create a task |
+| GET | `/tasks/<id>` | Get one task |
+| PUT | `/tasks/<id>` | Update a task |
+| DELETE | `/tasks/<id>` | Delete a task |
+
+Example:
+```bash
+curl -X POST localhost:5000/tasks -H "Content-Type: application/json" \
+     -d '{"title": "Write CI pipeline", "priority": "high"}'
+```
+
+## Run locally
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+make install        # install dependencies
+make test           # run tests with coverage
+make lint           # flake8 + black check
+make security       # bandit scan
+make run            # start on :5000, then open http://localhost:5000
+```
+
+## Run with Docker
+
+```bash
+make docker-build
+make docker-run
+```
+
+## Test strategy
+
+- **Unit tests** — validators and the storage layer are tested in isolation (`tests/test_validators.py`, `tests/test_store.py`), including parametrised edge cases.
+- **Real-time tests** — the event bus (fan-out, unsubscribe, slow-client drop), SSE framing, and the stream generator are unit tested; API tests assert that every mutation publishes the right event (`tests/test_events.py`).
+- **Analytics tests** — empty state, rate maths, per-priority breakdown, and reopen behaviour (`tests/test_analytics.py`).
+- **Integration tests** — the full HTTP layer is exercised through Flask's test client: CRUD, filtering, validation errors, 404s, malformed JSON, and a complete create → update → delete lifecycle (`tests/test_api.py`).
+- **Quality gate** — `pytest.ini` fails the build if coverage drops below 90%.
+
+## Project structure
+
+```
+├── app/                  # Factory, routes, store, validators, events (SSE), analytics
+│   └── templates/        # Live dashboard
+├── tests/                # Unit + integration tests
+├── .github/workflows/    # CI/CD pipeline
 ├── Dockerfile
 ├── Makefile
-├── run.py               # App entry point
-└── requirements.txt
+├── pytest.ini / .flake8 / pyproject.toml
+└── requirements*.txt
 ```
 
-## Getting Started
+## Possible extensions
 
-### Run locally
-
-```bash
-git clone https://github.com/vamsimeenan/Task-api-cicd.git
-cd Task-api-cicd
-
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements-dev.txt
-
-python run.py
-```
-
-The API runs at http://localhost:5000
-
-### Run with Docker
-
-```bash
-docker build -t task-api .
-docker run -p 5000:5000 task-api
-```
-
-## API Endpoints
-
-| Method | Endpoint            | Description    |
-|--------|---------------------|----------------|
-| GET    | `/health`           | Health check   |
-| GET    | `/tasks`            | List all tasks |
-| POST   | `/tasks`            | Create a task  |
-| GET    | `/tasks/<task_id>`  | Get one task   |
-| PUT    | `/tasks/<task_id>`  | Update a task  |
-| DELETE | `/tasks/<task_id>`  | Delete a task  |
-
-### Example
-
-```bash
-curl -X POST http://localhost:5000/tasks \
-  -H "Content-Type: application/json" \
-  -d '{"title": "Write README"}'
-```
-
-## Testing
-
-```bash
-pytest --cov=app --cov-report=term-missing
-flake8 .
-```
-
-## CI/CD Pipeline
-
-Every push and pull request triggers the workflow in `.github/workflows/ci.yml`:
-
-1. **Lint**: flake8 checks code style
-2. **Test**: pytest runs the full suite with coverage
-3. **Build**: the Docker image is built
-4. **Publish**: the image is pushed to GitHub Container Registry (`ghcr.io/vamsimeenan/task-api-cicd`)
-
-## Author
-
-**Vamsi Ravuri**
-B.Tech EEE, NIT Andhra Pradesh
-GitHub: [@vamsimeenan](https://github.com/vamsimeenan)
+- Replace the in-process event bus with Redis pub/sub so it scales past one worker
+- Replace the in-memory store with PostgreSQL (SQLAlchemy) and add a service container to CI
+- Add deployment to Render / AWS ECS / Kubernetes as a final pipeline stage
+- Add end-to-end tests (Playwright) and performance tests (Locust)

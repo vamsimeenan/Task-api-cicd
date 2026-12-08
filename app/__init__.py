@@ -2,6 +2,7 @@
 
 from flask import Flask
 
+from .events import EventBus
 from .routes import bp
 from .store import TaskStore
 
@@ -13,5 +14,6 @@ def create_app(config=None):
         app.config.update(config)
 
     app.extensions["task_store"] = TaskStore()
+    app.extensions["event_bus"] = EventBus()
     app.register_blueprint(bp)
     return app

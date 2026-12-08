@@ -18,6 +18,7 @@ class TaskStore:
             "priority": priority,
             "done": False,
             "created_at": datetime.now(timezone.utc).isoformat(),
+            "completed_at": None,
         }
         self._tasks[task_id] = task
         return task
@@ -37,6 +38,11 @@ class TaskStore:
         task = self._tasks.get(task_id)
         if task is None:
             return None
+        if "done" in fields:
+            if fields["done"] and not task["done"]:
+                fields["completed_at"] = datetime.now(timezone.utc).isoformat()
+            elif not fields["done"]:
+                fields["completed_at"] = None
         task.update(fields)
         return task
 
